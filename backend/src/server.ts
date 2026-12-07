@@ -29,19 +29,23 @@ import { initCronJobs } from "./services/cron.service.js";
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+// Trust first reverse proxy (Render / Nginx) so express-rate-limit reads real client IPs from X-Forwarded-For
+app.set("trust proxy", 1);
+
 // 1. CORS FIRST: Guarantees every response (including 429 errors & preflight OPTIONS) has proper CORS headers
 const configuredOrigins = (process.env.CLIENT_URL || "")
   .split(",")
-  .map((url) => url.trim())
+  .map((url) => url.trim().replace(/\/+$/, ""))
   .filter(Boolean);
 
 const isAllowedOrigin = (origin?: string): boolean => {
   if (!origin) return true;
 
-  if (configuredOrigins.includes(origin)) return true;
+  const normalizedOrigin = origin.trim().replace(/\/+$/, "");
+  if (configuredOrigins.includes(normalizedOrigin)) return true;
 
   // In development, or whenever running locally / in Docker:
-  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return true;
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(normalizedOrigin)) return true;
 
   if (process.env.NODE_ENV === "development") return true;
 

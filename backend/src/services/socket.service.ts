@@ -18,13 +18,14 @@ export interface AuthenticatedSocket extends Socket {
 export const initSocket = (httpServer: HttpServer): Server => {
   const configuredOrigins = (process.env.CLIENT_URL || "")
     .split(",")
-    .map((url) => url.trim())
+    .map((url) => url.trim().replace(/\/+$/, ""))
     .filter(Boolean);
 
   const isAllowedOrigin = (origin?: string): boolean => {
     if (!origin) return true;
-    if (configuredOrigins.includes(origin)) return true;
-    if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return true;
+    const normalizedOrigin = origin.trim().replace(/\/+$/, "");
+    if (configuredOrigins.includes(normalizedOrigin)) return true;
+    if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(normalizedOrigin)) return true;
     if (process.env.NODE_ENV === "development") return true;
     return false;
   };
