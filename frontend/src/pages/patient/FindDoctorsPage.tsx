@@ -269,7 +269,10 @@ export const FindDoctorsPage: FC = () => {
                       Find Doctors
                     </h1>
                     <p className="text-xs sm:text-sm text-slate-600 max-w-xl leading-relaxed">
-                      Discover and book appointments with top-rated doctors from trusted hospitals across Bilaspur.
+                      Discover and book appointments with top-rated doctors from trusted hospitals{' '}
+                      {selectedCity === 'All Cities' || selectedCity.toLowerCase().includes('all')
+                        ? 'across all cities'
+                        : `in ${selectedCity.split(',')[0]}`}.
                     </p>
                   </div>
 

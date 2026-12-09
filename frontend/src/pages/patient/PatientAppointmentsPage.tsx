@@ -148,7 +148,7 @@ export const PatientAppointmentsPage: FC = () => {
       <PatientHeader
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
-        selectedCity="Bilaspur, Chhattisgarh"
+        selectedCity="All Cities"
         onSelectCity={() => {}}
         onToggleSidebar={() => setIsSidebarDrawerOpen(!isSidebarDrawerOpen)}
       />

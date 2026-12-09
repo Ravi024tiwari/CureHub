@@ -173,7 +173,7 @@ const DEFAULT_SCHEDULE_RULES: DoctorScheduleRule[] = [
 
 const DEFAULT_FILTERS = {
   searchQuery: '',
-  selectedCity: 'Bilaspur, Chhattisgarh',
+  selectedCity: 'All Cities',
   activeSpecialtyPill: 'all',
   selectedSpecializations: [] as string[],
   selectedHospitals: [] as string[],
@@ -321,18 +321,18 @@ export const useDoctorStore = create<DoctorStoreState>()(
               combinedSpecialties.push(state.activeSpecialtyPill)
             }
 
+            const isAllCities =
+              !state.selectedCity ||
+              state.selectedCity === 'All Cities' ||
+              state.selectedCity.toLowerCase().includes('all')
+
             const response = await fetchDoctorsListApi({
               page: pageNumber,
               limit: 10,
               search: state.searchQuery.trim() || undefined,
               specialty: combinedSpecialties.length > 0 ? combinedSpecialties.join(',') : undefined,
               hospital: state.selectedHospitals.length > 0 ? state.selectedHospitals.join(',') : undefined,
-              city:
-                state.selectedCity &&
-                state.selectedCity !== 'All Cities' &&
-                !state.selectedCity.toLowerCase().includes('all')
-                  ? state.selectedCity
-                  : undefined,
+              city: isAllCities ? undefined : state.selectedCity.split(',')[0].trim(),
               maxFee: state.maxFee < 3000 ? state.maxFee : undefined,
               sort: state.sortBy !== 'relevance' ? state.sortBy : undefined,
               mode: state.selectedConsultationType !== 'all' ? state.selectedConsultationType : undefined,
@@ -747,9 +747,13 @@ export const useDoctorStore = create<DoctorStoreState>()(
       }),
       {
         name: 'curehealth_doctor_store',
+        version: 2,
+        migrate: (persistedState: any) => ({
+          ...persistedState,
+          selectedCity: 'All Cities',
+        }),
         partialize: (state) => ({
           favoriteDoctorIds: state.favoriteDoctorIds,
-          selectedCity: state.selectedCity,
           currentDoctorDetail: state.currentDoctorDetail,
           myDoctorProfile: state.myDoctorProfile,
           dashboardData: state.dashboardData,

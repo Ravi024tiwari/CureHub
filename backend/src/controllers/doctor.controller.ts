@@ -2292,43 +2292,51 @@ export const getPublicDoctors = asyncHandler(async (req: Request, res: Response)
   const availability = ((req.query.availability as string) || "").trim().toLowerCase();
   const city = ((req.query.city as string) || "").trim().toLowerCase();
 
-  // 1. Fetch registered doctors from database
+  // 1. Fetch verified & active registered doctors from database
   let dbDoctors: any[] = [];
   try {
-    const doctorsFromDb = await DoctorProfile.find({ isActive: { $ne: false } })
-      .populate("userId", "name avatar phoneNumber email")
+    const doctorsFromDb = await DoctorProfile.find({
+      isActive: { $ne: false },
+      verificationStatus: VerificationStatus.APPROVED,
+    })
+      .populate("userId", "name avatar phoneNumber email isActive")
       .populate("hospitalId", "name address slug logo")
       .lean();
 
-    dbDoctors = doctorsFromDb.map((doc: any) => {
-      const rawName = doc.userId?.name || "Specialist";
-      const formattedName = rawName.startsWith("Dr.") ? rawName : `Dr. ${rawName}`;
-      return {
-        _id: String(doc._id),
-        name: formattedName,
-        specialty: doc.specialization?.[0] || doc.department || "General Physician",
-        department: doc.department || "General Medicine",
-      qualifications: (doc.qualifications && doc.qualifications.length > 0) ? doc.qualifications : ["MBBS", "MD"],
-      specialization: (doc.specialization && doc.specialization.length > 0) ? doc.specialization : [doc.department || "General Medicine"],
-      bio: doc.bio || `Senior Specialist with ${doc.experienceYears || 8}+ years of extensive clinical practice in ${doc.department || 'General Medicine'}.`,
-      medicalCouncilRegistrationNumber: doc.medicalCouncilRegistrationNumber || `MCI-${Math.floor(10000 + Math.random() * 90000)}`,
-      verificationStatus: doc.verificationStatus || "VERIFIED",
-      rating: doc.ratingAverage || 4.8,
-      reviewCount: doc.reviewCount || 120,
-      experienceYears: doc.experienceYears || 8,
-      hospitalName: doc.hospitalId?.name || "CarePlus Partner Hospital",
-      hospitalLocation: doc.hospitalId?.address?.city
-        ? `${doc.hospitalId.address.street || "Main Road"}, ${doc.hospitalId.address.city}`
-        : "Bilaspur, Chhattisgarh",
-      avatar: doc.userId?.avatar || undefined,
-      consultationFee: doc.consultationFee || 500,
-      availableStatus: "Available Today",
-      modes: ["In-clinic", "Video"],
-      distance: "2.3 km",
-        email: doc.userId?.email || undefined,
-        phoneNumber: doc.userId?.phoneNumber || undefined,
-      };
-    });
+    dbDoctors = doctorsFromDb
+      .filter((doc: any) => doc.userId && doc.userId.isActive !== false)
+      .map((doc: any) => {
+        const rawName = doc.userId?.name || "Specialist";
+        const formattedName = rawName.startsWith("Dr.") ? rawName : `Dr. ${rawName}`;
+        const addr = doc.hospitalId?.address;
+        const formattedLocation = addr?.city
+          ? [addr.street || "Main Road", addr.city, addr.state].filter(Boolean).join(", ")
+          : "Bilaspur, Chhattisgarh";
+
+        return {
+          _id: String(doc._id),
+          name: formattedName,
+          specialty: doc.specialization?.[0] || doc.department || "General Physician",
+          department: doc.department || "General Medicine",
+          qualifications: (doc.qualifications && doc.qualifications.length > 0) ? doc.qualifications : ["MBBS", "MD"],
+          specialization: (doc.specialization && doc.specialization.length > 0) ? doc.specialization : [doc.department || "General Medicine"],
+          bio: doc.bio || `Senior Specialist with ${doc.experienceYears || 8}+ years of extensive clinical practice in ${doc.department || 'General Medicine'}.`,
+          medicalCouncilRegistrationNumber: doc.medicalCouncilRegistrationNumber || `MCI-${Math.floor(10000 + Math.random() * 90000)}`,
+          verificationStatus: doc.verificationStatus || "APPROVED",
+          rating: doc.ratingAverage || 4.8,
+          reviewCount: doc.reviewCount || 120,
+          experienceYears: doc.experienceYears || 8,
+          hospitalName: doc.hospitalId?.name || "CarePlus Partner Hospital",
+          hospitalLocation: formattedLocation,
+          avatar: doc.userId?.avatar || undefined,
+          consultationFee: doc.consultationFee || 500,
+          availableStatus: "Available Today",
+          modes: ["In-clinic", "Video"],
+          distance: "2.3 km",
+          email: doc.userId?.email || undefined,
+          phoneNumber: doc.userId?.phoneNumber || undefined,
+        };
+      });
   } catch (err) {
     console.warn("DB query for doctors fallback:", err);
   }
@@ -2378,11 +2386,15 @@ export const getPublicDoctors = asyncHandler(async (req: Request, res: Response)
       availability === "all" ||
       (doc.availableStatus && doc.availableStatus.toLowerCase().includes(availability));
 
+    const normalizedCityQuery = city.split(",")[0].trim();
     const matchesCity =
       !city ||
       city === "all" ||
       city.includes("all") ||
-      (doc.hospitalLocation && doc.hospitalLocation.toLowerCase().includes(city));
+      (doc.hospitalLocation &&
+        (doc.hospitalLocation.toLowerCase().includes(city) ||
+          (normalizedCityQuery.length > 0 &&
+            doc.hospitalLocation.toLowerCase().includes(normalizedCityQuery))));
 
     return (
       matchesSearch &&

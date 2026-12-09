@@ -41,7 +41,6 @@ export const PatientHomePage: FC = () => {
   // State
   const [activeTab, setActiveTab] = useState('home')
   const [searchQuery, setSearchQuery] = useState('')
-  const [selectedCity, setSelectedCity] = useState('All Cities')
   const [selectedSpecialty, setSelectedSpecialty] = useState<string | null>(null)
   const [hospitalFilter, setHospitalFilter] = useState<'all' | 'top-rated' | 'emergency' | 'near-me'>('all')
   const [isSidebarDrawerOpen, setIsSidebarDrawerOpen] = useState(false)
@@ -172,14 +171,17 @@ export const PatientHomePage: FC = () => {
   const [hospitals, setHospitals] = useState<HospitalCardData[]>(initialHospitals)
   const [appointments, setAppointments] = useState<AppointmentCardData[]>(initialAppointments)
 
-  // Doctor Store Integration
-  const { doctors: storeDoctors, fetchDoctors } = useDoctorStore()
+  // Doctor Store Integration (shared city state defaults to 'All Cities')
+  const { doctors: storeDoctors, selectedCity, setSelectedCity, fetchDoctors } = useDoctorStore()
 
-  // Try fetching dynamic data from backend if available
+  // Re-fetch live doctors from database whenever city selection changes
+  useEffect(() => {
+    fetchDoctors(1, true)
+  }, [fetchDoctors, selectedCity])
+
+  // Fetch initial hospitals, patient profile & appointments on mount
   useEffect(() => {
     async function loadData() {
-      // Fetch live doctors from database
-      fetchDoctors(1, true)
       loadPatientInitialData()
 
       const serverHospitals = await fetchHospitalsListApi()
@@ -198,11 +200,18 @@ export const PatientHomePage: FC = () => {
       }
     }
     loadData()
-  }, [fetchDoctors])
+  }, [])
 
-  // Filter hospitals based on search, specialty, and quick filters
+  // Filter hospitals based on city, search, specialty, and quick filters
   const filteredHospitals = useMemo(() => {
+    const cityToken =
+      selectedCity && selectedCity !== 'All Cities' && !selectedCity.toLowerCase().includes('all')
+        ? selectedCity.split(',')[0].trim().toLowerCase()
+        : ''
+
     return hospitals.filter((h) => {
+      const matchesCity = !cityToken || h.location.toLowerCase().includes(cityToken)
+
       const matchesSearch =
         searchQuery.trim() === '' ||
         h.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -225,9 +234,9 @@ export const PatientHomePage: FC = () => {
         matchesQuick = km <= 3.5
       }
 
-      return matchesSearch && matchesSpecialty && matchesQuick
+      return matchesCity && matchesSearch && matchesSpecialty && matchesQuick
     })
-  }, [hospitals, searchQuery, selectedSpecialty, hospitalFilter])
+  }, [hospitals, selectedCity, searchQuery, selectedSpecialty, hospitalFilter])
 
   // Active doctors list: uses live database doctors if available, otherwise initial mock
   const activeDoctorsList = storeDoctors.length > 0 ? storeDoctors : initialDoctors
