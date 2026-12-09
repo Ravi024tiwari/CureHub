@@ -6,12 +6,14 @@ interface AppointmentsWidgetProps {
   appointments: AppointmentCardData[]
   onViewAll: () => void
   onSelectAppointment: (appointment: AppointmentCardData) => void
+  onBookAppointment?: () => void
 }
 
 export const AppointmentsWidget: FC<AppointmentsWidgetProps> = ({
   appointments,
   onViewAll,
   onSelectAppointment,
+  onBookAppointment,
 }) => {
   const getStatusBadge = (status: AppointmentCardData['status']) => {
     switch (status) {
@@ -44,8 +46,23 @@ export const AppointmentsWidget: FC<AppointmentsWidgetProps> = ({
       {/* List */}
       <div className="space-y-3">
         {appointments.length === 0 ? (
-          <div className="text-center py-6 text-slate-400 text-xs">
-            No upcoming appointments found.
+          <div className="text-center py-6 px-3 rounded-2xl bg-slate-50/80 border border-dashed border-slate-200 space-y-2.5">
+            <Calendar className="size-6 text-slate-300 mx-auto" />
+            <div className="space-y-0.5">
+              <p className="text-xs font-bold text-slate-700">No upcoming appointments</p>
+              <p className="text-[11px] text-slate-400">
+                Your booked consultations will appear here.
+              </p>
+            </div>
+            {onBookAppointment && (
+              <button
+                type="button"
+                onClick={onBookAppointment}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold transition-colors cursor-pointer"
+              >
+                Book Appointment
+              </button>
+            )}
           </div>
         ) : (
           appointments.map((appt) => (

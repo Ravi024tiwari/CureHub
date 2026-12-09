@@ -9,6 +9,7 @@ import { ApiError } from "../utils/apiError.js";
 import { ApiResponse } from "../utils/apiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { uploadFileToS3 } from "../utils/s3.util.js";
+import { normalizePatientVitals } from "../utils/vitals.util.js";
 
 /**
  * Patient: Comprehensive Dashboard Overview
@@ -428,6 +429,7 @@ export const getPatientMedicalHistory = asyncHandler(async (req: Request, res: R
         dateOfBirth: profile.dateOfBirth || null,
         emergencyContact: profile.emergencyContact || { name: "", relationship: "", phoneNumber: "" },
         address: profile.address || null,
+        vitals: profile.vitals || null,
       },
       "Patient medical history retrieved successfully."
     )
@@ -451,6 +453,7 @@ export const updatePatientMedicalHistory = asyncHandler(async (req: Request, res
     dateOfBirth,
     emergencyContact,
     address,
+    vitals,
   } = req.body;
 
   // Validate bloodGroup if provided
@@ -483,6 +486,14 @@ export const updatePatientMedicalHistory = asyncHandler(async (req: Request, res
   if (emergencyContact !== undefined) updateFields.emergencyContact = emergencyContact;
   if (address !== undefined) updateFields.address = address;
 
+  if (vitals !== undefined) {
+    const existingProfile = await PatientProfile.findOne({ userId: patientId }).select("vitals");
+    const normalizedVitals = normalizePatientVitals(vitals, existingProfile?.vitals);
+    if (normalizedVitals) {
+      updateFields.vitals = normalizedVitals;
+    }
+  }
+
   const updatedProfile = await PatientProfile.findOneAndUpdate(
     { userId: patientId },
     { $set: updateFields },
@@ -502,6 +513,7 @@ export const updatePatientMedicalHistory = asyncHandler(async (req: Request, res
         dateOfBirth: updatedProfile.dateOfBirth,
         emergencyContact: updatedProfile.emergencyContact,
         address: updatedProfile.address,
+        vitals: updatedProfile.vitals || null,
       },
       "Patient medical history updated successfully."
     )

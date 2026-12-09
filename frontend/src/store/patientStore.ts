@@ -36,6 +36,7 @@ export const DEFAULT_MEDICAL_HISTORY: PatientMedicalHistory = {
   },
   gender: null,
   dateOfBirth: null,
+  vitals: null,
 }
 
 export interface PatientStoreState {
@@ -243,6 +244,7 @@ export const usePatientStore = create<PatientStoreState>()(
                 pastSurgeries: data.profile.pastSurgeries || [],
                 currentMedications: data.profile.currentMedications || [],
                 emergencyContact: data.profile.emergencyContact || DEFAULT_MEDICAL_HISTORY.emergencyContact,
+                vitals: data.profile.vitals || null,
                 reports: data.profile.reports || [],
                 createdAt: data.profile.createdAt,
                 updatedAt: data.profile.updatedAt,
@@ -258,6 +260,7 @@ export const usePatientStore = create<PatientStoreState>()(
                 emergencyContact: data.profile.emergencyContact || DEFAULT_MEDICAL_HISTORY.emergencyContact,
                 gender: data.profile.gender || null,
                 dateOfBirth: data.profile.dateOfBirth ? String(data.profile.dateOfBirth).split('T')[0] : null,
+                vitals: data.profile.vitals || null,
               }
 
               // If profile has embedded reports, sync to records vault
@@ -320,6 +323,7 @@ export const usePatientStore = create<PatientStoreState>()(
                 pastSurgeries: res.profile.pastSurgeries || [],
                 currentMedications: res.profile.currentMedications || [],
                 emergencyContact: res.profile.emergencyContact || DEFAULT_MEDICAL_HISTORY.emergencyContact,
+                vitals: res.profile.vitals || null,
                 reports: res.profile.reports || [],
               }
 
@@ -363,6 +367,7 @@ export const usePatientStore = create<PatientStoreState>()(
                   emergencyContact: data.emergencyContact || DEFAULT_MEDICAL_HISTORY.emergencyContact,
                   gender: data.gender || null,
                   dateOfBirth: data.dateOfBirth ? String(data.dateOfBirth).split('T')[0] : null,
+                  vitals: data.vitals || null,
                 },
                 isLoadingHistory: false,
               })
@@ -378,21 +383,40 @@ export const usePatientStore = create<PatientStoreState>()(
         // 4. Update Medical History
         updateMedicalHistory: async (data) => {
           const previousHistory = get().medicalHistory
-          // Optimistic local update
-          set({
-            medicalHistory: {
-              ...previousHistory,
-              ...data,
-            },
-            isEditHistoryModalOpen: false,
-          })
+          const previousProfile = get().profile
+          set({ isSavingHistory: true, error: null })
 
           try {
-            await updatePatientMedicalHistoryApi(data)
+            const saved = await updatePatientMedicalHistoryApi(data)
+            const mergedHistory: PatientMedicalHistory = {
+              ...previousHistory,
+              ...data,
+              ...(saved || {}),
+              vitals: saved?.vitals ?? data.vitals ?? previousHistory.vitals ?? null,
+              bloodGroup: saved?.bloodGroup ?? data.bloodGroup ?? previousHistory.bloodGroup,
+            }
+
+            set({
+              medicalHistory: mergedHistory,
+              profile: previousProfile
+                ? {
+                    ...previousProfile,
+                    bloodGroup: mergedHistory.bloodGroup || undefined,
+                    vitals: mergedHistory.vitals || null,
+                  }
+                : previousProfile,
+              isEditHistoryModalOpen: false,
+              isSavingHistory: false,
+            })
             return true
           } catch (err: any) {
             console.error('Error saving medical history:', err)
-            return true
+            set({
+              medicalHistory: previousHistory,
+              isSavingHistory: false,
+              error: err?.message || 'Failed to save medical history',
+            })
+            return false
           }
         },
 

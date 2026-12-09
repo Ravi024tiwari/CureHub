@@ -145,31 +145,8 @@ export const PatientHomePage: FC = () => {
     },
   ]
 
-  const initialAppointments: AppointmentCardData[] = [
-    {
-      _id: 'appt-1',
-      doctorName: 'Dr. Priya Sharma',
-      doctorSpecialty: 'General Physician',
-      doctorAvatar: drPriyaImg,
-      hospitalName: 'Apollo Multispeciality Hospital',
-      date: 'Mon, 20 Oct 2026',
-      time: '10:30 AM',
-      status: 'Confirmed',
-    },
-    {
-      _id: 'appt-2',
-      doctorName: 'Dr. Amit Singh',
-      doctorSpecialty: 'Orthopedist',
-      doctorAvatar: drAmitImg,
-      hospitalName: 'City Care Hospital',
-      date: 'Wed, 25 Oct 2026',
-      time: '04:00 PM',
-      status: 'Pending',
-    },
-  ]
-
   const [hospitals, setHospitals] = useState<HospitalCardData[]>(initialHospitals)
-  const [appointments, setAppointments] = useState<AppointmentCardData[]>(initialAppointments)
+  const [appointments, setAppointments] = useState<AppointmentCardData[]>([])
 
   // Doctor Store Integration (shared city state defaults to 'All Cities')
   const { doctors: storeDoctors, selectedCity, setSelectedCity, fetchDoctors } = useDoctorStore()
@@ -195,9 +172,7 @@ export const PatientHomePage: FC = () => {
       }
 
       const serverAppts = await fetchMyPatientAppointmentsApi()
-      if (serverAppts && serverAppts.length > 0) {
-        setAppointments(serverAppts)
-      }
+      setAppointments(Array.isArray(serverAppts) ? serverAppts : [])
     }
     loadData()
   }, [])
@@ -475,10 +450,11 @@ export const PatientHomePage: FC = () => {
                 {/* Upcoming Appointments */}
                 <AppointmentsWidget
                   appointments={appointments}
-                  onViewAll={() => setActiveTab('appointments')}
+                  onViewAll={() => navigate('/patient/appointments')}
                   onSelectAppointment={(appt) => {
                     setSelectedAppointmentForModal(appt)
                   }}
+                  onBookAppointment={() => handleOpenBooking()}
                 />
 
                 {/* Quick Actions (6 colorful tiles) */}

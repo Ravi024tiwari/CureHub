@@ -452,6 +452,14 @@ export const doctorService = {
     return res?.data || res
   },
 
+  getDoctorSlots: async (date?: string): Promise<any[]> => {
+    const res: any = await apiClient.get('/doctors/slots', {
+      params: date ? { date } : undefined,
+    })
+    const payload = res?.data || res
+    return Array.isArray(payload) ? payload : []
+  },
+
   getAvailableHospitals: async (params?: {
     page?: number
     limit?: number

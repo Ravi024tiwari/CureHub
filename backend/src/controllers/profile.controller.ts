@@ -9,6 +9,7 @@ import { ApiError } from "../utils/apiError.js";
 import { ApiResponse } from "../utils/apiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { uploadFileToS3, deleteFileFromS3 } from "../utils/s3.util.js";
+import { normalizePatientVitals } from "../utils/vitals.util.js";
 import { emitToSuperAdmins } from "../services/socket.service.js";
 
 /**
@@ -109,6 +110,7 @@ export const updatePatientProfile = asyncHandler(async (req: Request, res: Respo
     pastSurgeries,
     currentMedications,
     emergencyContact,
+    vitals,
   } = req.body;
 
 
@@ -330,6 +332,14 @@ export const updatePatientProfile = asyncHandler(async (req: Request, res: Respo
           ? String(rawEmergency.phoneNumber).trim()
           : (profile.emergencyContact?.phoneNumber || ""),
     };
+  }
+
+  const rawVitals = safeParse(vitals);
+  if (rawVitals && typeof rawVitals === "object") {
+    const normalizedVitals = normalizePatientVitals(rawVitals, profile.vitals);
+    if (normalizedVitals) {
+      profile.vitals = normalizedVitals;
+    }
   }
 
   // ─────────────────────────────────────────────────────────────────

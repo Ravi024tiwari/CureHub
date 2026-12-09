@@ -289,6 +289,16 @@ export interface PatientEmergencyContact {
   phoneNumber: string
 }
 
+export interface PatientVitals {
+  heartRate?: number | null
+  bloodPressureSystolic?: number | null
+  bloodPressureDiastolic?: number | null
+  temperature?: number | null
+  weight?: number | null
+  oxygenSaturation?: number | null
+  updatedAt?: string | null
+}
+
 export interface PatientMedicalHistory {
   bloodGroup: string | null
   allergies: string[]
@@ -298,6 +308,7 @@ export interface PatientMedicalHistory {
   emergencyContact: PatientEmergencyContact
   gender?: string | null
   dateOfBirth?: string | null
+  vitals?: PatientVitals | null
 }
 
 
@@ -325,6 +336,7 @@ export interface PatientProfileData {
   pastSurgeries?: string[]
   currentMedications?: string[]
   emergencyContact?: PatientEmergencyContact
+  vitals?: PatientVitals | null
   reports?: MedicalRecordItem[]
   createdAt?: string
   updatedAt?: string

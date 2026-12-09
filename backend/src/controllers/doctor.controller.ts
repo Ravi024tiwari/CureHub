@@ -1550,22 +1550,39 @@ export const getAvailableSlotsForDoctor = asyncHandler(async (req: Request, res:
     }
   }
 
-  // 5. Query DB for existing occupied TimeSlots for this doctor & date
+  // 5. Query DB for existing occupied TimeSlots & active Appointments for this doctor & date
   const now = new Date();
-  const occupiedSlots = await TimeSlot.find({
-    doctorId: doctor._id,
-    date,
-    $or: [
-      { status: SlotStatus.BOOKED },
-      { status: SlotStatus.UNAVAILABLE },
-      {
-        status: SlotStatus.LOCKED,
-        lockExpiresAt: { $gt: now }, // Active 5-minute lock
+  const [occupiedSlots, activeAppointments] = await Promise.all([
+    TimeSlot.find({
+      doctorId: doctor._id,
+      date,
+      $or: [
+        { status: SlotStatus.BOOKED },
+        { status: SlotStatus.UNAVAILABLE },
+        {
+          status: SlotStatus.LOCKED,
+          lockExpiresAt: { $gt: now }, // Active 5-minute lock
+        },
+      ],
+    }).select("startTime status"),
+    Appointment.find({
+      doctorId: doctor._id,
+      date,
+      status: {
+        $in: [
+          AppointmentStatus.CONFIRMED,
+          AppointmentStatus.PENDING_PAYMENT,
+          AppointmentStatus.CHECKED_IN,
+          AppointmentStatus.IN_PROGRESS,
+        ],
       },
-    ],
-  }).select("startTime status");
+    }).select("startTime"),
+  ]);
 
-  const occupiedSet = new Set(occupiedSlots.map((s) => s.startTime));
+  const occupiedSet = new Set([
+    ...occupiedSlots.map((s) => s.startTime),
+    ...activeAppointments.map((a) => a.startTime),
+  ]);
 
   // Current time in minutes if date is today
   let currentMinutesNow = -1;

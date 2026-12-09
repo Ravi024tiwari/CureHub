@@ -186,9 +186,10 @@ export async function fetchMyPatientAppointmentsPaginatedApi(params: {
         ? `${hosp.address.street ? hosp.address.street + ', ' : ''}${hosp.address.city}${hosp.address.state ? ', ' + hosp.address.state : ''}`
         : hosp.address || 'Civil Lines, Bilaspur'
 
-      let uiStatus: 'Confirmed' | 'Pending' | 'Completed' | 'Cancelled' = 'Confirmed'
+      let uiStatus: AppointmentCardData['status'] = 'Confirmed'
       if (a.status === 'COMPLETED') uiStatus = 'Completed'
       else if (a.status === 'PENDING_PAYMENT') uiStatus = 'Pending'
+      else if (a.status === 'RESCHEDULE_REQUIRED') uiStatus = 'Reschedule Required'
       else if (a.status?.includes('CANCELLED') || a.status === 'NO_SHOW') uiStatus = 'Cancelled'
       else uiStatus = 'Confirmed'
 
@@ -227,8 +228,16 @@ export async function fetchMyPatientAppointmentsPaginatedApi(params: {
           reason: a.cancellation.reason || 'Cancelled',
           cancelledAt: a.cancellation.cancelledAt ? new Date(a.cancellation.cancelledAt).toLocaleDateString('en-GB') : 'Unknown',
         } : undefined,
-        canCancel: uiStatus === 'Confirmed' || uiStatus === 'Pending',
-        canReschedule: uiStatus === 'Confirmed' || uiStatus === 'Pending',
+        doctorLeaveReason: a.doctorLeaveReason || null,
+        rescheduleDeadline: a.rescheduleDeadline || null,
+        canCancel:
+          uiStatus === 'Confirmed' ||
+          uiStatus === 'Pending' ||
+          uiStatus === 'Reschedule Required',
+        canReschedule:
+          uiStatus === 'Confirmed' ||
+          uiStatus === 'Pending' ||
+          uiStatus === 'Reschedule Required',
         isReviewed: Boolean(a.isReviewed || (a.reviewId && typeof a.reviewId === 'object')),
         review: a.reviewId && typeof a.reviewId === 'object' ? {
           _id: a.reviewId._id,

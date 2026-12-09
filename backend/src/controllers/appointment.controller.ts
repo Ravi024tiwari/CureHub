@@ -361,7 +361,7 @@ export const cancelAppointment = asyncHandler(async (req: Request, res: Response
 export const rescheduleAppointment = asyncHandler(async (req: Request, res: Response) => {
   const patientId = req.user?.userId;
   const { id } = req.params;
-  const { newSlotId, date, startTime } = req.body;
+  const { newSlotId, date, startTime, reason } = req.body;
 
   if (!mongoose.Types.ObjectId.isValid(id)) {
     throw new ApiError(400, "Invalid appointment ID format.");
@@ -473,7 +473,28 @@ export const rescheduleAppointment = asyncHandler(async (req: Request, res: Resp
     const computedEndTime = toTimeString(toMinutes(startTime) + duration);
 
     // Guard: check if already booked or actively locked
-    const existingSlot = await TimeSlot.findOne({ doctorId: doctor._id, date, startTime });
+    const [existingSlot, conflictingAppt] = await Promise.all([
+      TimeSlot.findOne({ doctorId: doctor._id, date, startTime }),
+      Appointment.findOne({
+        _id: { $ne: appointment._id },
+        doctorId: doctor._id,
+        date,
+        startTime,
+        status: {
+          $in: [
+            AppointmentStatus.CONFIRMED,
+            AppointmentStatus.PENDING_PAYMENT,
+            AppointmentStatus.CHECKED_IN,
+            AppointmentStatus.IN_PROGRESS,
+          ],
+        },
+      }),
+    ]);
+
+    if (conflictingAppt) {
+      throw new ApiError(409, "The selected time slot is already booked. Please choose another time.");
+    }
+
     if (existingSlot) {
       if (existingSlot.status === SlotStatus.BOOKED || existingSlot.status === SlotStatus.UNAVAILABLE) {
         throw new ApiError(409, "The selected time slot is already booked. Please choose another time.");
@@ -580,7 +601,7 @@ export const rescheduleAppointment = asyncHandler(async (req: Request, res: Resp
     previousEndTime: appointment.endTime,
     reason: isLeaveReschedule
       ? `Rescheduled for free due to doctor leave: ${appointment.doctorLeaveReason || "Personal Leave"}`
-      : "Patient requested reschedule",
+      : (typeof reason === "string" && reason.trim() ? reason.trim() : "Patient requested reschedule"),
     rescheduledAt: new Date(),
   });
 

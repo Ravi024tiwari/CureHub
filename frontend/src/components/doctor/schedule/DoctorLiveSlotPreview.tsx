@@ -1,4 +1,4 @@
-import { useState, useMemo, type FC } from 'react'
+import { useState, useMemo, useEffect, type FC } from 'react'
 import {
   ChevronLeft,
   ChevronRight,
@@ -11,8 +11,15 @@ import {
   XCircle,
   X,
   ShieldAlert,
+  UserCheck,
+  Loader2,
 } from 'lucide-react'
-import type { DoctorScheduleRule, DoctorLeaveItem } from '@/services/doctorService'
+import {
+  doctorService,
+  type DoctorScheduleRule,
+  type DoctorLeaveItem,
+  type DoctorAppointmentItem,
+} from '@/services/doctorService'
 
 interface DoctorLiveSlotPreviewProps {
   scheduleRules: DoctorScheduleRule[]
@@ -32,6 +39,7 @@ interface ActiveLeaveMatch {
 
 export interface PreviewSlotItem {
   time: string
+  time24: string
   rawMinutes: number
   status: 'available' | 'booked' | 'leave_approved' | 'leave_pending'
   leaveInfo?: {
@@ -39,20 +47,79 @@ export interface PreviewSlotItem {
     status: 'PENDING' | 'APPROVED'
     timingLabel: string
   }
+  bookingInfo?: {
+    patientName: string
+    appointmentNumber?: string
+    appointmentStatus?: string
+  }
 }
+
+const ACTIVE_BOOKED_STATUSES = new Set([
+  'CONFIRMED',
+  'PENDING_PAYMENT',
+  'CHECKED_IN',
+  'IN_PROGRESS',
+  'COMPLETED',
+])
+
+const formatLocalIsoDate = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 export const DoctorLiveSlotPreview: FC<DoctorLiveSlotPreviewProps> = ({
   scheduleRules,
   leaves,
 }) => {
   // Current preview date (defaults to today)
-  const [selectedDate, setSelectedDate] = useState<Date>(() => {
-    const d = new Date()
-    return d
-  })
+  const [selectedDate, setSelectedDate] = useState<Date>(() => new Date())
+
+  // Real booked appointments & slots fetched from backend for the selected date
+  const [bookedAppointments, setBookedAppointments] = useState<DoctorAppointmentItem[]>([])
+  const [persistedBookedTimes, setPersistedBookedTimes] = useState<Set<string>>(() => new Set())
+  const [isLoadingBookings, setIsLoadingBookings] = useState(false)
 
   // Selected slot for interactive inspection popover
   const [inspectedSlot, setInspectedSlot] = useState<PreviewSlotItem | null>(null)
+
+  const selectedIsoDate = useMemo(() => formatLocalIsoDate(selectedDate), [selectedDate])
+
+  useEffect(() => {
+    let isCancelled = false
+
+    async function loadDayBookings() {
+      setIsLoadingBookings(true)
+      try {
+        const [apptRes, slotDocs] = await Promise.all([
+          doctorService.getDoctorAppointments({ date: selectedIsoDate, limit: 50 }).catch(() => null),
+          doctorService.getDoctorSlots(selectedIsoDate).catch(() => []),
+        ])
+
+        if (isCancelled) return
+
+        const activeAppts = (apptRes?.appointments || []).filter((a) =>
+          ACTIVE_BOOKED_STATUSES.has((a.status || '').toUpperCase())
+        )
+        setBookedAppointments(activeAppts)
+
+        const slotTimes = new Set<string>()
+        ;(slotDocs || []).forEach((s: any) => {
+          const st = (s?.status || '').toUpperCase()
+          if ((st === 'BOOKED' || st === 'LOCKED') && s?.startTime) {
+            slotTimes.add(String(s.startTime).slice(0, 5))
+          }
+        })
+        setPersistedBookedTimes(slotTimes)
+      } finally {
+        if (!isCancelled) {
+          setIsLoadingBookings(false)
+        }
+      }
+    }
+
+    loadDayBookings()
+    return () => {
+      isCancelled = true
+    }
+  }, [selectedIsoDate])
 
   // Navigation handlers
   const handlePrevDay = () => {
@@ -209,21 +276,36 @@ export const DoctorLiveSlotPreview: FC<DoctorLiveSlotPreviewProps> = ({
       return `${String(displayH).padStart(2, '0')}:${String(m).padStart(2, '0')} ${ampm}`
     }
 
+    const to24HourTime = (totalMinutes: number) => {
+      const h = Math.floor(totalMinutes / 60)
+      const m = totalMinutes % 60
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+    }
+
+    const bookedByTime = new Map<string, DoctorAppointmentItem>()
+    bookedAppointments.forEach((appt) => {
+      const t = (appt.startTime || appt.slotId?.startTime || '').slice(0, 5)
+      if (t) {
+        bookedByTime.set(t, appt)
+      }
+    })
+
     const slotDuration = matchingRules[0]?.slotDurationMinutes || 20
 
     let morningSlots: PreviewSlotItem[] = []
     let eveningSlots: PreviewSlotItem[] = []
 
-    matchingRules.forEach((rule, ruleIdx) => {
+    matchingRules.forEach((rule) => {
       const startMin = toMinutes(rule.startTime)
       const endMin = toMinutes(rule.endTime)
       const isMorning = startMin < 14 * 60
 
       const slots: PreviewSlotItem[] = []
       let current = startMin
-      let idx = 0
 
       while (current + slotDuration <= endMin) {
+        const time24 = to24HourTime(current)
+
         // Check if this slot falls in ANY active leave
         const leaveOnSlot = matchingLeaves.find((ml) => {
           if (ml.isFullDay) return true
@@ -232,6 +314,7 @@ export const DoctorLiveSlotPreview: FC<DoctorLiveSlotPreviewProps> = ({
 
         let status: PreviewSlotItem['status'] = 'available'
         let leaveInfo: PreviewSlotItem['leaveInfo'] = undefined
+        let bookingInfo: PreviewSlotItem['bookingInfo'] = undefined
 
         if (leaveOnSlot) {
           status = leaveOnSlot.status === 'APPROVED' ? 'leave_approved' : 'leave_pending'
@@ -241,20 +324,29 @@ export const DoctorLiveSlotPreview: FC<DoctorLiveSlotPreviewProps> = ({
             timingLabel: leaveOnSlot.timingLabel,
           }
         } else {
-          // Mock realistic patient bookings on regular open slots
-          const isBooked = (ruleIdx + idx) % 5 === 2
-          status = isBooked ? 'booked' : 'available'
+          const matchedAppointment = bookedByTime.get(time24)
+          const isSlotPersistedBooked = persistedBookedTimes.has(time24)
+
+          if (matchedAppointment || isSlotPersistedBooked) {
+            status = 'booked'
+            bookingInfo = {
+              patientName: matchedAppointment?.patientId?.name || 'Registered Patient',
+              appointmentNumber: matchedAppointment?.appointmentNumber,
+              appointmentStatus: matchedAppointment?.status,
+            }
+          }
         }
 
         slots.push({
           time: toTimeString(current),
+          time24,
           rawMinutes: current,
           status,
           leaveInfo,
+          bookingInfo,
         })
 
         current += slotDuration
-        idx++
       }
 
       if (isMorning) {
@@ -295,7 +387,7 @@ export const DoctorLiveSlotPreview: FC<DoctorLiveSlotPreviewProps> = ({
       leaveSlotsCount: leaveSlots.length,
       totalSlotsCount: allSlots.length,
     }
-  }, [selectedDate, scheduleRules, matchingLeaves])
+  }, [selectedDate, scheduleRules, matchingLeaves, bookedAppointments, persistedBookedTimes])
 
   const formattedDateTitle = selectedDate.toLocaleDateString('en-US', {
     month: 'long',
@@ -362,6 +454,7 @@ export const DoctorLiveSlotPreview: FC<DoctorLiveSlotPreviewProps> = ({
         <div className="flex items-center gap-2 text-xs sm:text-sm font-black text-slate-800">
           <Calendar className="size-4 text-blue-600" />
           <span>{formattedDateTitle}</span>
+          {isLoadingBookings && <Loader2 className="size-3.5 text-blue-600 animate-spin" />}
 
           {/* Leave Marker Dot on Date Title */}
           {datePreviewData.activeLeave && (
@@ -692,6 +785,28 @@ export const DoctorLiveSlotPreview: FC<DoctorLiveSlotPreviewProps> = ({
                   </span>
                 )}
               </div>
+
+              {inspectedSlot.bookingInfo && (
+                <div className="p-3 rounded-2xl bg-blue-50/70 border border-blue-100 space-y-1.5">
+                  <div className="flex items-center gap-1.5 font-bold text-blue-900 text-[11px]">
+                    <UserCheck className="size-3.5 text-blue-600" />
+                    <span>Confirmed Patient Booking:</span>
+                  </div>
+                  <p className="text-[11px] text-slate-700">
+                    <strong>Patient:</strong> {inspectedSlot.bookingInfo.patientName}
+                  </p>
+                  {inspectedSlot.bookingInfo.appointmentNumber && (
+                    <p className="text-[11px] text-slate-700">
+                      <strong>Token / ID:</strong> {inspectedSlot.bookingInfo.appointmentNumber}
+                    </p>
+                  )}
+                  {inspectedSlot.bookingInfo.appointmentStatus && (
+                    <p className="text-[11px] text-slate-700">
+                      <strong>Status:</strong> {inspectedSlot.bookingInfo.appointmentStatus}
+                    </p>
+                  )}
+                </div>
+              )}
 
               {inspectedSlot.leaveInfo && (
                 <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100 space-y-1.5">

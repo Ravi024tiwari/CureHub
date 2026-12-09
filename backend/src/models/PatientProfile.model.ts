@@ -30,12 +30,23 @@ export interface IPatientAddress {
   country?: string;
 }
 
+export interface IPatientVitals {
+  heartRate?: number | null;
+  bloodPressureSystolic?: number | null;
+  bloodPressureDiastolic?: number | null;
+  temperature?: number | null;
+  weight?: number | null;
+  oxygenSaturation?: number | null;
+  updatedAt?: Date | null;
+}
+
 export interface IPatientProfile extends Document {
   userId: mongoose.Types.ObjectId;
   dateOfBirth?: Date;
   gender?: Gender;
   bloodGroup?: BloodGroup;
   address?: IPatientAddress;
+  vitals?: IPatientVitals;
   allergies: string[];
   chronicDiseases: string[];
   pastSurgeries: string[];
@@ -75,6 +86,15 @@ const PatientProfileSchema = new Schema<IPatientProfile>(
       state: { type: String, trim: true, default: "" },
       zipCode: { type: String, trim: true, default: "" },
       country: { type: String, trim: true, default: "India" },
+    },
+    vitals: {
+      heartRate: { type: Number, min: 30, max: 250, default: null },
+      bloodPressureSystolic: { type: Number, min: 50, max: 260, default: null },
+      bloodPressureDiastolic: { type: Number, min: 30, max: 160, default: null },
+      temperature: { type: Number, min: 90, max: 110, default: null },
+      weight: { type: Number, min: 1, max: 400, default: null },
+      oxygenSaturation: { type: Number, min: 50, max: 100, default: null },
+      updatedAt: { type: Date, default: null },
     },
     allergies: {
       type: [String],
